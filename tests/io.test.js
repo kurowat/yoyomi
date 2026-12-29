@@ -29,6 +29,17 @@ function seed(sc, fixtureName) {
 }
 
 const profileDb = sc => path.join(sc.profileDir, 'yoyomi.db');
+const assetsDir = sc => path.join(sc.profileDir, 'assets', 'publishers');
+
+function seedAssets(sc, names) {
+  fs.mkdirSync(assetsDir(sc), { recursive: true });
+  for (const n of names)
+    fs.copyFileSync(fixture(path.join('assets', 'publishers', n)), path.join(assetsDir(sc), n));
+}
+
+function tableExists(db, name) {
+  return !!one(db, "SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name=?", name);
+}
 
 function runCli(args, sc) {
   return spawnSync(BIN, args, {
@@ -86,9 +97,10 @@ after(() => {
   if (root) fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('export writes a valid, complete database', () => {
+test('export writes a valid, complete database with embedded publisher icons', () => {
   const sc = scenario('export');
   seed(sc, 'live.db');
+  seedAssets(sc, ['pub-a.png', 'same.png']);
   const out = path.join(sc.dir, 'exported.db');
   const r = runCli(['--export', out], sc);
   assert.equal(r.status, 0, r.stderr);
@@ -102,6 +114,11 @@ test('export writes a valid, complete database', () => {
   assert.equal(count(db, 'series_genres'), 2);
   assert.equal(count(db, 'series_publishers'), 2);
   assert.equal(count(db, 'reading_log'), 2);
+  assert.equal(count(db, '_export_assets'), 2);
+  for (const name of ['pub-a.png', 'same.png']) {
+    const row = one(db, 'SELECT data FROM _export_assets WHERE name=?', name);
+    assert.deepEqual(row.data, fs.readFileSync(fixture(path.join('assets', 'publishers', name))));
+  }
 
   const alpha = one(db, "SELECT * FROM series WHERE id='s-alpha'");
   assert.equal(alpha.title, 'アルファ');
@@ -128,7 +145,16 @@ test('replace import swaps contents and keeps a pre-import backup', () => {
   assert.equal(alpha.status, 'ongoing');
   assert.equal(count(db, 'genres'), 3);
   assert.equal(count(db, 'publishers'), 4);
+  assert.equal(tableExists(db, '_export_assets'), false);
   db.close();
+
+  // raw fixture DB picked directly: sibling assets/ folder supplies its icons
+  for (const name of ['imp-a.png', 'new.png', 'imp-same.png', 'filled.png']) {
+    assert.deepEqual(
+      fs.readFileSync(path.join(assetsDir(sc), name)),
+      fs.readFileSync(fixture(path.join('assets', 'publishers', name)))
+    );
+  }
 
   const baks = backups(sc);
   assert.equal(baks.length, 1);
@@ -142,6 +168,8 @@ test('replace import swaps contents and keeps a pre-import backup', () => {
 test('merge applies conflict rules, remaps taxonomy, and is idempotent', () => {
   const sc = scenario('merge');
   seed(sc, 'live.db');
+  seedAssets(sc, ['pub-a.png', 'same.png']);
+  fs.writeFileSync(path.join(assetsDir(sc), 'new.png'), 'KEEP');
   let r = runCli(['--merge', fixture('merge-source.db')], sc);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(),
@@ -254,7 +282,17 @@ test('merge applies conflict rules, remaps taxonomy, and is idempotent', () => {
   assert.equal(one(db, "SELECT icon FROM publishers WHERE name='空アイコン'").icon, 'filled.png');
   assert.equal(one(db, "SELECT icon FROM publishers WHERE name='新出版社'").icon, 'new.png');
   assert.equal(count(db, "genres WHERE name='アクション'"), 1);
+  assert.equal(tableExists(db, '_export_assets'), false);
   db.close();
+
+  // icons: missing files copied from source sibling assets, existing not overwritten
+  assert.equal(fs.readFileSync(path.join(assetsDir(sc), 'new.png'), 'utf8'), 'KEEP');
+  for (const name of ['filled.png', 'imp-a.png']) {
+    assert.deepEqual(
+      fs.readFileSync(path.join(assetsDir(sc), name)),
+      fs.readFileSync(fixture(path.join('assets', 'publishers', name)))
+    );
+  }
 
   // second merge is a clean no-op
   r = runCli(['--merge', fixture('merge-source.db')], sc);
@@ -291,6 +329,46 @@ test('merge into an empty database adds everything', () => {
     ['g-new', 'g-old'] // no collision on empty DB; positions follow import order
   );
   db.close();
+});
+
+test('export bundles publisher icons; import and merge materialize them', () => {
+  // source profile with custom (fetched) icon bytes
+  const srcSc = scenario('icons-src');
+  seed(srcSc, 'live.db');
+  fs.mkdirSync(assetsDir(srcSc), { recursive: true });
+  fs.writeFileSync(path.join(assetsDir(srcSc), 'pub-a.png'), 'CUSTOM-A');
+  fs.writeFileSync(path.join(assetsDir(srcSc), 'same.png'), 'CUSTOM-SAME');
+  const out = path.join(srcSc.dir, 'bundle.db');
+  let r = runCli(['--export', out], srcSc);
+  assert.equal(r.status, 0, r.stderr);
+  let ex = openDb(out);
+  assert.equal(one(ex, "SELECT data FROM _export_assets WHERE name='pub-a.png'").data.toString(), 'CUSTOM-A');
+  assert.equal(count(ex, '_export_assets'), 2);
+  ex.close();
+
+  // replace import into fresh profile -> icon files restored, bundle table stripped
+  const tgt = scenario('icons-import');
+  seed(tgt, 'empty.db');
+  r = runCli(['--import', out], tgt);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readFileSync(path.join(assetsDir(tgt), 'pub-a.png'), 'utf8'), 'CUSTOM-A');
+  assert.equal(fs.readFileSync(path.join(assetsDir(tgt), 'same.png'), 'utf8'), 'CUSTOM-SAME');
+  const tdb = openDb(profileDb(tgt));
+  assert.equal(tableExists(tdb, '_export_assets'), false);
+  tdb.close();
+
+  // merge exported bundle -> missing icons written, existing file kept
+  const mt = scenario('icons-merge');
+  seed(mt, 'live.db');
+  fs.mkdirSync(assetsDir(mt), { recursive: true });
+  fs.writeFileSync(path.join(assetsDir(mt), 'pub-a.png'), 'KEEP-A');
+  r = runCli(['--merge', out], mt);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readFileSync(path.join(assetsDir(mt), 'pub-a.png'), 'utf8'), 'KEEP-A');
+  assert.equal(fs.readFileSync(path.join(assetsDir(mt), 'same.png'), 'utf8'), 'CUSTOM-SAME');
+  const mdb = openDb(profileDb(mt));
+  assert.equal(tableExists(mdb, '_export_assets'), false);
+  mdb.close();
 });
 
 test('export then replace-import round-trips all tables', () => {

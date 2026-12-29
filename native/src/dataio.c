@@ -50,6 +50,165 @@ static gboolean copy_db_file(const char *src, const char *dst, char **err_out) {
   return TRUE;
 }
 
+/* ---- publisher icon assets bundled in export files ---- */
+
+typedef GHashTable AssetMap; /* filename -> GBytes */
+
+static AssetMap *asset_map_new(void) {
+  return g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_bytes_unref);
+}
+
+static gboolean safe_asset_name(const char *name) {
+  if (!name || !*name) return FALSE;
+  if (!strcmp(name, ".") || !strcmp(name, "..")) return FALSE;
+  if (strchr(name, '/') || strchr(name, '\\')) return FALSE;
+  return TRUE;
+}
+
+static void asset_map_read_file(AssetMap *map, const char *dir, const char *name) {
+  if (!safe_asset_name(name) || g_hash_table_contains(map, name)) return;
+  char *p = g_build_filename(dir, name, NULL);
+  char *contents = NULL;
+  gsize len = 0;
+  if (g_file_get_contents(p, &contents, &len, NULL))
+    g_hash_table_insert(map, g_strdup(name), g_bytes_new_take(contents, len));
+  g_free(p);
+}
+
+/* Read refs' icon blobs from _export_assets (if present) and drop the table
+   from source_db so it is never carried into the live schema. */
+static AssetMap *take_embedded_assets(const char *source_db) {
+  AssetMap *map = asset_map_new();
+  sqlite3 *sq = NULL;
+  if (sqlite3_open_v2(source_db, &sq, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
+    if (sq) sqlite3_close(sq);
+    return map;
+  }
+  sqlite3_stmt *st = NULL;
+  gboolean has = FALSE;
+  if (sqlite3_prepare_v2(sq, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='_export_assets'", -1, &st, NULL) == SQLITE_OK) {
+    has = sqlite3_step(st) == SQLITE_ROW;
+    sqlite3_finalize(st);
+    st = NULL;
+  }
+  if (has) {
+    if (sqlite3_prepare_v2(sq, "SELECT name, data FROM _export_assets", -1, &st, NULL) == SQLITE_OK) {
+      while (sqlite3_step(st) == SQLITE_ROW) {
+        const char *name = (const char *)sqlite3_column_text(st, 0);
+        const void *blob = sqlite3_column_blob(st, 1);
+        int len = sqlite3_column_bytes(st, 1);
+        if (safe_asset_name(name) && blob && len > 0)
+          g_hash_table_replace(map, g_strdup(name), g_bytes_new(blob, (gsize)len));
+      }
+      sqlite3_finalize(st);
+    }
+    sqlite3_exec(sq, "DROP TABLE IF EXISTS _export_assets", NULL, NULL, NULL);
+  }
+  sqlite3_close(sq);
+  return map;
+}
+
+/* Raw DB picked directly: look for <picked dir>/assets/publishers/<icon>. */
+static void collect_sibling_assets(const char *picked_path, const char *source_db, AssetMap *map) {
+  char *dir = g_path_get_dirname(picked_path);
+  char *assets = g_build_filename(dir, "assets", "publishers", NULL);
+  if (g_file_test(assets, G_FILE_TEST_IS_DIR)) {
+    sqlite3 *sq = NULL;
+    if (sqlite3_open_v2(source_db, &sq, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK) {
+      sqlite3_stmt *st = NULL;
+      if (sqlite3_prepare_v2(sq, "SELECT DISTINCT icon FROM publishers WHERE icon <> ''", -1, &st, NULL) == SQLITE_OK) {
+        while (sqlite3_step(st) == SQLITE_ROW) {
+          const char *icon = (const char *)sqlite3_column_text(st, 0);
+          if (icon) asset_map_read_file(map, assets, icon);
+        }
+        sqlite3_finalize(st);
+      }
+      sqlite3_close(sq);
+    }
+  }
+  g_free(assets);
+  g_free(dir);
+}
+
+static gboolean write_assets(Db *db, AssetMap *map, gboolean overwrite, char **err_out) {
+  if (!map || g_hash_table_size(map) == 0) return TRUE;
+  const char *dir = db_assets_dir(db);
+  g_mkdir_with_parents(dir, 0755);
+  GHashTableIter it;
+  gpointer k, v;
+  g_hash_table_iter_init(&it, map);
+  while (g_hash_table_iter_next(&it, &k, &v)) {
+    const char *name = k;
+    if (!safe_asset_name(name)) continue;
+    char *dst = g_build_filename(dir, name, NULL);
+    if (!overwrite && g_file_test(dst, G_FILE_TEST_EXISTS)) { g_free(dst); continue; }
+    gsize len = 0;
+    const void *data = g_bytes_get_data((GBytes *)v, &len);
+    GError *gerr = NULL;
+    gboolean ok = g_file_set_contents(dst, data, (gssize)len, &gerr);
+    if (!ok) {
+      if (err_out && !*err_out)
+        *err_out = g_strdup_printf("write icon %s: %s", name, gerr ? gerr->message : "?");
+      g_clear_error(&gerr);
+      g_free(dst);
+      return FALSE;
+    }
+    g_free(dst);
+  }
+  return TRUE;
+}
+
+/* Collect icon blobs referenced by the live DB's publishers into an export copy. */
+static gboolean write_embedded_assets(Db *db, sqlite3 *dst, char **err_out) {
+  char *sqerr = NULL;
+  if (sqlite3_exec(dst,
+      "DROP TABLE IF EXISTS _export_assets;"
+      "CREATE TABLE _export_assets (name TEXT PRIMARY KEY, data BLOB NOT NULL);",
+      NULL, NULL, &sqerr) != SQLITE_OK) {
+    if (err_out) *err_out = g_strdup_printf("export assets: %s", sqerr ? sqerr : sqlite3_errmsg(dst));
+    sqlite3_free(sqerr);
+    return FALSE;
+  }
+  sqlite3_stmt *sel = NULL, *ins = NULL;
+  gboolean ok = FALSE;
+  if (sqlite3_prepare_v2(db_handle(db), "SELECT DISTINCT icon FROM publishers WHERE icon <> ''", -1, &sel, NULL) != SQLITE_OK ||
+      sqlite3_prepare_v2(dst, "INSERT OR REPLACE INTO _export_assets (name, data) VALUES (?1, ?2)", -1, &ins, NULL) != SQLITE_OK) {
+    if (err_out) *err_out = g_strdup_printf("export assets prepare: %s", sqlite3_errmsg(dst));
+    goto done;
+  }
+  int rc;
+  while ((rc = sqlite3_step(sel)) == SQLITE_ROW) {
+    const char *icon = (const char *)sqlite3_column_text(sel, 0);
+    if (!safe_asset_name(icon)) continue;
+    char *p = g_build_filename(db_assets_dir(db), icon, NULL);
+    char *contents = NULL;
+    gsize len = 0;
+    if (g_file_get_contents(p, &contents, &len, NULL)) {
+      sqlite3_bind_text(ins, 1, icon, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_blob(ins, 2, contents, (int)len, SQLITE_TRANSIENT);
+      int irc = sqlite3_step(ins);
+      sqlite3_reset(ins);
+      sqlite3_clear_bindings(ins);
+      g_free(contents);
+      if (irc != SQLITE_DONE) {
+        if (err_out) *err_out = g_strdup_printf("export assets insert: %s", sqlite3_errmsg(dst));
+        g_free(p);
+        goto done;
+      }
+    }
+    g_free(p);
+  }
+  if (rc != SQLITE_DONE) {
+    if (err_out) *err_out = g_strdup_printf("export assets scan: %s", sqlite3_errmsg(db_handle(db)));
+    goto done;
+  }
+  ok = TRUE;
+done:
+  sqlite3_finalize(sel);
+  sqlite3_finalize(ins);
+  return ok;
+}
+
 gboolean dataio_export_to(Db *db, const char *path, char **err_out) {
   sqlite3 *dst = NULL;
   if (sqlite3_open(path, &dst) != SQLITE_OK) {
@@ -61,9 +220,10 @@ gboolean dataio_export_to(Db *db, const char *path, char **err_out) {
   if (!b) { *err_out = g_strdup(sqlite3_errmsg(dst)); sqlite3_close(dst); return FALSE; }
   int rc = sqlite3_backup_step(b, -1);
   sqlite3_backup_finish(b);
+  if (rc != SQLITE_DONE) { sqlite3_close(dst); *err_out = g_strdup("backup step failed"); return FALSE; }
+  gboolean ok = write_embedded_assets(db, dst, err_out);
   sqlite3_close(dst);
-  if (rc != SQLITE_DONE) { *err_out = g_strdup("backup step failed"); return FALSE; }
-  return TRUE;
+  return ok;
 }
 
 static gboolean validate_db_file(const char *path, char **err_out) {
@@ -132,7 +292,12 @@ gboolean dataio_import_from(Db *db, const char *path, char **err_out, long long 
   if (!validate_db_file(tmp, err_out)) {
     unlink(tmp); g_free(tmp); return FALSE;
   }
-  gboolean ok = swap_in_file(db, tmp, err_out);
+  AssetMap *assets = take_embedded_assets(tmp);
+  collect_sibling_assets(path, tmp, assets);
+  gboolean ok = write_assets(db, assets, TRUE, err_out);
+  g_hash_table_destroy(assets);
+  if (!ok) { unlink(tmp); g_free(tmp); return FALSE; }
+  ok = swap_in_file(db, tmp, err_out);
   g_free(tmp);
   if (!ok) return FALSE;
   if (count_out) {
@@ -622,6 +787,7 @@ gboolean dataio_merge_from(Db *db, const char *path, MergeStats *stats_out, char
   char *work = NULL;
   sqlite3 *sq = NULL;
   GHashTable *genre_map = NULL, *pub_map = NULL;
+  AssetMap *assets = NULL;
   MergeStats stats = {0};
   gboolean ok = FALSE;
 
@@ -629,6 +795,8 @@ gboolean dataio_merge_from(Db *db, const char *path, MergeStats *stats_out, char
   if (!validate_db_file(tmp, err_out)) {
     unlink(tmp); g_free(tmp); return FALSE;
   }
+  assets = take_embedded_assets(tmp);
+  collect_sibling_assets(path, tmp, assets);
   /* checkpoint live so the main file copy is complete and current */
   sqlite3_exec(db_handle(db), "PRAGMA wal_checkpoint(TRUNCATE)", NULL, NULL, NULL);
   work = g_strdup_printf("%s.merge-work-%d", live, (int)getpid());
@@ -694,13 +862,15 @@ gboolean dataio_merge_from(Db *db, const char *path, MergeStats *stats_out, char
     unlink(wwal); unlink(wshm);
     g_free(wwal); g_free(wshm);
   }
-  ok = swap_in_file(db, work, err_out);
+  ok = write_assets(db, assets, FALSE, err_out);
+  if (ok) ok = swap_in_file(db, work, err_out);
   if (ok && stats_out) *stats_out = stats;
 done:
   if (sq) sqlite3_close(sq);
   if (work) { unlink(work); g_free(work); }
   if (genre_map) g_hash_table_destroy(genre_map);
   if (pub_map) g_hash_table_destroy(pub_map);
+  if (assets) g_hash_table_destroy(assets);
   unlink(tmp);
   g_free(tmp);
   return ok;

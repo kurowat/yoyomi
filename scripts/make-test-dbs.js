@@ -186,6 +186,12 @@ function makeCorrupt(file) {
   fs.writeFileSync(file, 'not a sqlite database\n');
 }
 
+// Tiny valid 1x1 PNG used as placeholder publisher icons.
+const PLACEHOLDER_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64');
+const ICON_NAMES = ['pub-a.png', 'same.png', 'imp-a.png', 'new.png', 'imp-same.png', 'filled.png'];
+
 function generate(outDir) {
   const dir = path.resolve(outDir);
   fs.mkdirSync(dir, { recursive: true });
@@ -195,9 +201,16 @@ function generate(outDir) {
   makeEmpty(p('empty.db'));
   makeMissingTable(p('missing-table.db'));
   makeCorrupt(p('corrupt.db'));
+  const assetsRel = path.join('assets', 'publishers');
+  const assetsDir = path.join(dir, assetsRel);
+  fs.mkdirSync(assetsDir, { recursive: true });
+  for (const name of ICON_NAMES) fs.writeFileSync(path.join(assetsDir, name), PLACEHOLDER_PNG);
   return {
     dir,
-    files: ['live.db', 'merge-source.db', 'empty.db', 'missing-table.db', 'corrupt.db'],
+    files: [
+      'live.db', 'merge-source.db', 'empty.db', 'missing-table.db', 'corrupt.db',
+      ...ICON_NAMES.map(n => path.join(assetsRel, n))
+    ],
     expected: {
       mergeIntoLive: { added: 1, updated: 4, unchanged: 0, genres: 2, publishers: 1, dates: 6 },
       mergeIntoEmpty: { added: 5, updated: 0, unchanged: 0, genres: 3, publishers: 4, dates: 7 }
@@ -213,7 +226,7 @@ if (require.main === module) {
   const res = generate(out);
   console.log(`fixtures written to ${res.dir}`);
   for (const f of res.files) console.log('  ' + f);
-  console.log('Manual check: seed a profile with live.db, then データ → マージ with merge-source.db');
+  console.log('Manual check: seed a profile with live.db + assets/publishers/, then データ → マージ with merge-source.db');
   console.log('Expected merge into live.db: 1 added, 4 updated, 0 unchanged '
     + '(2 genres, 1 publishers, 6 reading dates added)');
   console.log('Expected merge into empty.db: 5 added, 0 updated, 0 unchanged '

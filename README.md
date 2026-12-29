@@ -76,12 +76,18 @@ node scripts/bench.js  # micro-benchmarks (see BENCHMARKS.md)
 ./scripts/leak-soak.sh 120 # GUI RSS soak (seconds)
 ```
 
+Export files bundle referenced publisher icon files in an `_export_assets`
+table, so import/merge restores them into the profile's
+`assets/publishers/`. Raw DB files picked directly fall back to a sibling
+`assets/publishers/` folder; the bundle table is stripped from the live DB.
+
 Import/export/merge fixtures: `node scripts/make-test-dbs.js` writes
 `tests/fixtures/` (gitignored) — `live.db` (baseline), `merge-source.db`
 (conflicts: same id, normalized-title matches, genre/publisher collisions,
-new series), `empty.db`, `missing-table.db`, `corrupt.db`. For a manual GUI
-check, copy `live.db` to `~/.local/share/reading-manager/yoyomi.db` and pick
-`merge-source.db` in データ → マージ: expect 1 added, 4 updated, 0 unchanged.
+new series), `empty.db`, `missing-table.db`, `corrupt.db`, plus placeholder
+icons under `assets/publishers/`. For a manual GUI check, copy `live.db` and
+`assets/` to `~/.local/share/reading-manager/` and pick `merge-source.db` in
+データ → マージ: expect 1 added, 4 updated, 0 unchanged.
 
 Maintenance scripts: `scripts/fetch-covers.js` (fill missing covers from
 publisher pages), `scripts/fetch-publisher-icons.py` (refresh bundled logos),
