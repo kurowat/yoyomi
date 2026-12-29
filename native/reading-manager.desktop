@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=読書管理
+Comment=Local manga/light-novel reading tracker (Yoyomi)
+Exec=reading-manager
+Icon=reading-manager
+Terminal=false
+Categories=Office;Database;
+StartupWMClass=reading-manager

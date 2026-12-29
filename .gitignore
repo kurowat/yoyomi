@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data.db*
+yoyomi.db*
+data.json
+.pi/
+.opencode-notes/
+.taste-skill/
+.agents/
+.claude/
+skills-lock.json
+native/build/
+native/reading-manager
+assets/

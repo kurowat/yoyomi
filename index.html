@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>読書管理</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-title">
+      読書管理
+    </div>
+    <nav class="nav">
+      <a href="#dashboard" class="nav-link active">ダッシュボード</a>
+      <a href="#calendar" class="nav-link">カレンダー</a>
+      <a href="#schedule" class="nav-link">次回更新</a>
+    </nav>
+    <span class="server-status"><span class="dot green"></span>接続中</span>
+  </header>
+
+  <main class="main">
+    <!-- Dashboard -->
+    <section id="page-dashboard" class="page active">
+      <h2 class="page-title">ダッシュボード</h2>
+
+      <!-- Today Strip (the moon) -->
+      <div class="today-strip">
+        <div class="today-moon"><span id="moon-day">--</span></div>
+        <div class="today-strip-body">
+          <div class="today-strip-date" id="today-date"></div>
+          <div class="today-strip-stats">
+            <div class="today-strip-stat">
+              <span class="today-strip-value" id="stat-releasing">0</span>
+              <span class="today-strip-label">本日更新</span>
+            </div>
+            <div class="today-strip-stat">
+              <span class="today-strip-value" id="stat-today">0</span>
+              <span class="today-strip-label">本日読了</span>
+            </div>
+          </div>
+          <div class="today-strip-countdown" id="today-countdown"></div>
+        </div>
+        <div class="today-strip-actions">
+          <button class="btn btn-primary" onclick="Series.openAddModal()"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg> 作品を追加</button>
+          <div class="inline-mgmt">
+            <button class="mgmt-btn" onclick="Taxonomy.open('genre')">ジャンル管理</button>
+            <button class="mgmt-btn" onclick="Taxonomy.open('publisher')">出版社管理</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar rail (filters) + shelf -->
+      <div class="dashboard-layout">
+      <aside class="control-band" id="filter-rail">
+        <button type="button" class="rail-toggle" onclick="document.getElementById('filter-rail').classList.toggle('open')">フィルター・検索 ▾</button>
+        <div class="rail-body">
+      <!-- Status Chips (clickable filters) -->
+      <div class="status-chips" id="status-chips">
+        <button class="status-chip" data-status="ongoing"><span class="status-chip-value" id="stat-ongoing">0</span><span>進行中</span></button>
+        <button class="status-chip" data-status="paused"><span class="status-chip-value" id="stat-paused">0</span><span>中断</span></button>
+        <button class="status-chip" data-status="completed"><span class="status-chip-value" id="stat-completed">0</span><span>終了</span></button>
+      </div>
+
+      <!-- Search -->
+      <div class="search-row">
+        <div class="search-wrapper">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" class="search-bar" id="search-input" aria-label="作品検索" placeholder="作品名・ジャンル・出版社で検索... (例: genre:アクション status:進行中)">
+          <button class="search-clear" id="search-clear" onclick="Dashboard.clearSearch()" style="display:none" title="検索をクリア" aria-label="検索をクリア"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <span class="search-count" id="search-count"></span>
+      </div>
+
+      <!-- Filter rail -->
+      <div class="filter-bar">
+        <div class="filter-group">
+          <span class="filter-label">タイプ</span>
+          <div class="filter-chips" data-filter="type">
+            <span class="tag-chip" data-value="manga">漫画</span>
+            <span class="tag-chip" data-value="light_novel">ラノベ</span>
+          </div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">ジャンル</span>
+          <div class="filter-chips" data-filter="genre"></div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">出版社</span>
+          <div class="filter-chips" data-filter="publisher"></div>
+        </div>
+      </div>
+
+      <!-- Active Filters -->
+      <div class="active-filters-row" id="active-filters-row" style="display:none">
+        <div class="active-filters" id="active-filters"></div>
+        <button class="clear-all-btn" onclick="Dashboard.clearAllFilters()">全取消</button>
+      </div>
+        </div><!-- /rail-body -->
+        <div class="rail-data-section">
+          <span class="filter-label">データ</span>
+          <div class="rail-data-btns">
+            <button class="btn btn-sm" onclick="NativeData.exportDb()"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>エクスポート</button>
+            <button class="btn btn-sm" onclick="NativeData.importDb()"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>インポート</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="shelf-main">
+      <!-- Today's Reading Section -->
+      <div class="today-section" id="today-section">
+        <div class="today-section-header">
+          <span class="today-section-title">今日読んだ</span>
+          <span class="today-count" id="today-count">0件</span>
+        </div>
+        <div class="card-grid" id="series-list-checked"></div>
+      </div>
+
+      <!-- Unchecked Series -->
+      <h3 class="shelf-title">本棚</h3>
+      <div class="card-grid" id="series-list"></div>
+      </div><!-- /shelf-main -->
+      </div><!-- /dashboard-layout -->
+    </section>
+
+    <!-- Calendar -->
+    <section id="page-calendar" class="page">
+      <h2 class="page-title">読書カレンダー</h2>
+
+      <div class="calendar-nav">
+        <button class="btn btn-icon" onclick="Calendar.prevMonth()" aria-label="前月"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+        <span class="calendar-nav-title" id="calendar-title"></span>
+        <button class="btn btn-icon" onclick="Calendar.nextMonth()" aria-label="次月"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        <button class="btn calendar-nav-today" onclick="Calendar.goToToday()">今日</button>
+      </div>
+
+      <div class="calendar-layout">
+        <div class="calendar-main">
+          <div class="calendar-card">
+            <div class="calendar-grid" id="calendar-grid"></div>
+            <div class="calendar-legend">
+              <div class="calendar-legend-item">
+                <span class="calendar-day-count-demo">1件</span><span>読書記録</span>
+              </div>
+              <div class="calendar-legend-item">
+                <div class="dot dot-schedule"></div><span>更新予定</span>
+              </div>
+            </div>
+          </div>
+          <div id="calendar-summary"></div>
+        </div>
+        <div id="day-detail"></div>
+      </div>
+    </section>
+
+    <!-- Schedule -->
+    <section id="page-schedule" class="page">
+      <h2 class="page-title">次回更新</h2>
+
+      <div class="schedule-filter" role="group" aria-label="曜日で絞り込み">
+        <button class="tag-chip schedule-day-filter selected" data-day="-1" onclick="Schedule.filterByDay(-1)">すべて</button>
+        <button class="tag-chip schedule-day-filter" data-day="0" onclick="Schedule.filterByDay(0)">月</button>
+        <button class="tag-chip schedule-day-filter" data-day="1" onclick="Schedule.filterByDay(1)">火</button>
+        <button class="tag-chip schedule-day-filter" data-day="2" onclick="Schedule.filterByDay(2)">水</button>
+        <button class="tag-chip schedule-day-filter" data-day="3" onclick="Schedule.filterByDay(3)">木</button>
+        <button class="tag-chip schedule-day-filter" data-day="4" onclick="Schedule.filterByDay(4)">金</button>
+        <button class="tag-chip schedule-day-filter" data-day="5" onclick="Schedule.filterByDay(5)">土</button>
+        <button class="tag-chip schedule-day-filter" data-day="6" onclick="Schedule.filterByDay(6)">日</button>
+      </div>
+
+      <div class="schedule-summary" id="schedule-summary"></div>
+
+      <div class="schedule-cards" id="schedule-list"></div>
+    </section>
+  </main>
+
+  <!-- Series Modal -->
+  <div id="modal-series" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title" id="series-modal-title">作品を追加</span>
+        <button class="modal-close" aria-label="閉じる"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <form id="series-form">
+        <input type="hidden" id="series-id">
+
+        <!-- No-genres banner -->
+        <div id="series-modal-banner" class="msg-info" style="display:none">
+          先にジャンルを作成してください。
+          <button type="button" class="btn btn-sm" style="margin-left:0.5rem" onclick="Taxonomy.open('genre')">ジャンル管理を開く</button>
+        </div>
+
+        <!-- Validation message area -->
+        <div id="series-form-error" class="msg-error"></div>
+
+        <div class="form-row">
+          <div class="form-col">
+            <div class="form-group">
+              <label>作品名 <span style="color:var(--danger)">*</span></label>
+              <input type="text" id="series-title" class="form-input" required placeholder="作品名を入力">
+            </div>
+            <div class="form-group">
+              <label>タイプ</label>
+              <select id="series-type" class="form-select" required>
+                <option value="manga">漫画</option>
+                <option value="light_novel">ライトノベル</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>連載URL</label>
+              <input type="url" id="series-url" class="form-input" placeholder="https://...">
+            </div>
+            <div class="form-group">
+              <label>画像URL（表紙）</label>
+              <input type="url" id="series-cover" class="form-input" placeholder="https://.../cover.jpg">
+            </div>
+            <div class="form-group">
+              <label>読んだ話数</label>
+              <input type="number" id="series-episodes" class="form-input" min="0" value="0">
+            </div>
+          </div>
+          <div class="form-col">
+            <div class="form-group">
+              <label>ジャンル <span style="color:var(--danger)">*</span></label>
+              <div id="series-genre" class="tag-picker"></div>
+              <div id="series-genre-error" class="form-error">ジャンルを選択してください</div>
+            </div>
+            <div class="form-group">
+              <label>出版社</label>
+              <div id="series-publishers" class="tag-picker"></div>
+              <div id="series-publisher-error" class="form-error">出版社を選択してください</div>
+            </div>
+            <div class="form-group">
+              <label>読書ステータス</label>
+              <div id="series-status" class="tag-picker">
+                <button type="button" class="tag-chip selected" data-status="ongoing">進行中</button>
+                <button type="button" class="tag-chip" data-status="paused">中断</button>
+                <button type="button" class="tag-chip" data-status="completed">終了</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>更新スケジュール</label>
+              <div style="display:flex;gap:0.5rem;margin-bottom:0.5rem;flex-wrap:wrap">
+                <button type="button" class="tag-chip selected" data-schedtype="weekly">毎週</button>
+                <button type="button" class="tag-chip" data-schedtype="daily">毎日</button>
+                <button type="button" class="tag-chip" data-schedtype="biweekly">隔週</button>
+                <button type="button" class="tag-chip" data-schedtype="monthly_weekday">月第X曜日</button>
+                <button type="button" class="tag-chip" data-schedtype="irregular">不定期</button>
+              </div>
+              <div id="sched-weekly-options">
+                <label style="font-size:0.8rem;color:var(--ink-2);display:block;margin-bottom:0.25rem">曜日</label>
+                <div id="sched-dayofweek" class="tag-picker">
+                  <button type="button" class="tag-chip" data-day="0">月</button>
+                  <button type="button" class="tag-chip" data-day="1">火</button>
+                  <button type="button" class="tag-chip" data-day="2">水</button>
+                  <button type="button" class="tag-chip" data-day="3">木</button>
+                  <button type="button" class="tag-chip" data-day="4">金</button>
+                  <button type="button" class="tag-chip" data-day="5">土</button>
+                  <button type="button" class="tag-chip" data-day="6">日</button>
+                </div>
+                <label style="font-size:0.8rem;color:var(--ink-2);display:block;margin-top:0.4rem;margin-bottom:0.25rem" id="sched-biweekly-date-label">前回更新日（任意）</label>
+                <input type="date" id="sched-biweekly-date" class="form-input" style="display:none;max-width:180px">
+              </div>
+              <div id="sched-monthly-options" style="display:none">
+                <label style="font-size:0.8rem;color:var(--ink-2);display:block;margin-bottom:0.25rem">週</label>
+                <div id="sched-weekofmonth" class="tag-picker">
+                  <button type="button" class="tag-chip" data-week="1">第1</button>
+                  <button type="button" class="tag-chip" data-week="2">第2</button>
+                  <button type="button" class="tag-chip" data-week="3">第3</button>
+                  <button type="button" class="tag-chip" data-week="4">第4</button>
+                </div>
+                <label style="font-size:0.8rem;color:var(--ink-2);display:block;margin:0.5rem 0 0.25rem">曜日</label>
+                <div id="sched-monthly-dayofweek" class="tag-picker">
+                  <button type="button" class="tag-chip" data-day="0">月</button>
+                  <button type="button" class="tag-chip" data-day="1">火</button>
+                  <button type="button" class="tag-chip" data-day="2">水</button>
+                  <button type="button" class="tag-chip" data-day="3">木</button>
+                  <button type="button" class="tag-chip" data-day="4">金</button>
+                  <button type="button" class="tag-chip" data-day="5">土</button>
+                  <button type="button" class="tag-chip" data-day="6">日</button>
+                </div>
+              </div>
+              <div id="sched-preview" style="margin-top:0.4rem;font-size:0.8rem;color:var(--ink-3)"></div>
+              <input type="hidden" id="series-last-release" value="">
+              <input type="hidden" id="series-release-interval" value="0">
+            </div>
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:0.75rem">
+          <button type="button" class="btn" onclick="document.getElementById('modal-series').classList.remove('open')">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Genre/Tag Management (shared modal, tabbed) -->
+  <div id="modal-taxonomy" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title" id="taxonomy-title">ジャンル管理</span>
+        <button class="modal-close" aria-label="閉じる"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="taxonomy-tabs" role="tablist" aria-label="管理対象">
+        <button type="button" class="taxonomy-tab selected" data-kind="genre" onclick="Taxonomy.switchTab('genre')">ジャンル</button>
+        <button type="button" class="taxonomy-tab" data-kind="publisher" onclick="Taxonomy.switchTab('publisher')">出版社</button>
+      </div>
+      <form id="taxonomy-form">
+        <input type="hidden" id="taxonomy-id">
+        <div class="form-group" id="taxonomy-url-row" style="display:none">
+          <label for="taxonomy-url">サイトURL（出版社アイコンを自動取得・任意）</label>
+          <input type="url" id="taxonomy-url" class="form-input" placeholder="https://publisher.example.com/">
+        </div>
+        <div class="form-group">
+          <label for="taxonomy-name">名前</label>
+          <div style="display:flex;gap:0.5rem">
+            <input type="text" id="taxonomy-name" class="form-input" required placeholder="名前を入力" style="flex:1">
+            <button type="submit" class="btn btn-primary" id="taxonomy-submit">追加</button>
+            <button type="button" class="btn" id="taxonomy-cancel" style="display:none" onclick="Taxonomy.cancelEdit()">取消</button>
+          </div>
+        </div>
+      </form>
+      <div id="taxonomy-list"></div>
+    </div>
+  </div>
+
+  <!-- +n Popover -->
+  <div id="plusn-popover" class="plusn-popover">
+    <input type="number" id="plusn-input" min="1" max="999" value="1" aria-label="読む話数">
+    <div class="plusn-popover-actions">
+      <button type="button" class="btn btn-sm" id="plusn-cancel">取消</button>
+      <button type="button" class="btn btn-sm btn-primary" id="plusn-ok">OK</button>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/series.js"></script>
+  <script src="js/taxonomy.js"></script>
+  <script src="js/calendar.js"></script>
+  <script src="js/schedule.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/app.js"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => App.init());</script>
+  <button class="fab" onclick="Series.openAddModal()" title="作品を追加" aria-label="作品を追加"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+</body>
+</html>

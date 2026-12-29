@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/app">
+    <file alias="index.html">../index.html</file>
+    <file alias="icon.svg">../icon.svg</file>
+    <file alias="icon.png">icons/reading-manager.png</file>
+    <file alias="css/style.css">../css/style.css</file>
+    <file alias="js/api.js">../js/api.js</file>
+    <file alias="js/storage.js">../js/storage.js</file>
+    <file alias="js/data.js">../js/data.js</file>
+    <file alias="js/series.js">../js/series.js</file>
+    <file alias="js/taxonomy.js">../js/taxonomy.js</file>
+    <file alias="js/calendar.js">../js/calendar.js</file>
+    <file alias="js/schedule.js">../js/schedule.js</file>
+    <file alias="js/dashboard.js">../js/dashboard.js</file>
+    <file alias="js/app.js">../js/app.js</file>
+  </gresource>
+</gresources>
