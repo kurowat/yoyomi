@@ -98,6 +98,7 @@ function _bridge(method, params = {}) {
   });
 }
 function _nativeRoute(httpMethod, path) {
+  if (httpMethod === 'POST' && path === '/api/publishers/fetch-icon') return ['publishers.fetchIcon', null];
   const m = path.match(/^\/api\/(series|genres|publishers)(?:\/([^/]+))?$/);
   if (!m) return null;
   const verb = { GET: m[2] ? 'get' : 'list', POST: 'create', PUT: 'update', DELETE: 'delete' }[httpMethod];
@@ -154,9 +155,10 @@ const Api = {
 
   // publishers
   listPublishers:    async () => (await req('GET', '/api/publishers')).publishers || [],
-  createPublisher:   async n => (await req('POST', '/api/publishers', { name: n })).tag || null,
-  updatePublisher:   async (id, n) => (await req('PUT', `/api/publishers/${id}`, { name: n })).tag || null,
+  createPublisher:   async (n, icon) => (await req('POST', '/api/publishers', { name: n, icon })).publisher || null,
+  updatePublisher:   async (id, n, icon) => (await req('PUT', `/api/publishers/${id}`, { name: n, icon })).publisher || null,
   deletePublisher:   id => req('DELETE', `/api/publishers/${id}`),
+  fetchPublisherIcon: async (url, base) => (await req('POST', '/api/publishers/fetch-icon', { url, base })).icon || '',
 
   // health
   async health() {

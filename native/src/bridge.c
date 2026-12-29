@@ -61,6 +61,8 @@ static JsonNode *fetch_icon(JsonObject *params, char **err) {
   GInputStream *in = soup_session_send(session, msg, NULL, &herr);
   guint status = soup_message_get_status(msg);
   const char *ctype = soup_message_headers_get_content_type(soup_message_get_response_headers(msg), NULL);
+  /* ctype points into msg's headers — evaluate before msg is unref'd below. */
+  gboolean ctype_ok = ctype && strncmp(ctype, "image/", 6) == 0;
   GBytes *bytes = NULL;
   if (in) {
     GString *buf = g_string_new(NULL);
@@ -75,7 +77,7 @@ static JsonNode *fetch_icon(JsonObject *params, char **err) {
   g_object_unref(msg);
   g_object_unref(session);
   g_free(fav); g_free(domain);
-  if (!bytes || status != 200 || !ctype || strncmp(ctype, "image/", 6) != 0 || g_bytes_get_size(bytes) < 100) {
+  if (!bytes || status != 200 || !ctype_ok || g_bytes_get_size(bytes) < 100) {
     if (bytes) g_bytes_unref(bytes);
     g_clear_error(&herr);
     *err = g_strdup("no icon found");
@@ -116,6 +118,9 @@ static JsonNode *dispatch(const char *method, JsonObject *params, int *ok_out) {
     out = series_update_json(g_db, ju_get_string(params, "id", ""), params, &err);
   } else if (!strcmp(method, "series.delete")) {
     out = series_delete_json(g_db, ju_get_string(params, "id", ""), &err);
+  } else if (!strcmp(method, "publishers.fetchIcon")) {
+    out = fetch_icon(params, &err);
+    if (!out) { *ok_out = 0; JsonNode *e = ju_error_node(err ? err : "icon fetch failed"); g_free(err); return e; }
   } else if (!strncmp(method, "genres.", 7) || !strncmp(method, "publishers.", 11)) {
     const char *kind = !strncmp(method, "genres.", 7) ? "genres" : "publishers";
     const char *op = strchr(method, '.') + 1;
@@ -126,9 +131,6 @@ static JsonNode *dispatch(const char *method, JsonObject *params, int *ok_out) {
     else if (!strcmp(op, "update")) out = lookup_update_json(g_db, kind, ju_get_string(params, "id", ""), ju_get_string(params, "name", ""), icon, &err);
     else if (!strcmp(op, "delete")) out = lookup_delete_json(g_db, kind, ju_get_string(params, "id", ""), &err);
     else { *ok_out = 0; return ju_error_node("unknown lookup method"); }
-  } else if (!strcmp(method, "publishers.fetchIcon")) {
-    out = fetch_icon(params, &err);
-    if (!out) { *ok_out = 0; JsonNode *e = ju_error_node(err ? err : "icon fetch failed"); g_free(err); return e; }
   } else if (!strcmp(method, "db.export")) {
     char *path = run_file_dialog(toplevel(), TRUE);
     if (!path) { *ok_out = 0; return ju_error_node("cancelled"); }

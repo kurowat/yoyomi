@@ -128,9 +128,10 @@ const Taxonomy = {
     if (this.kind === 'publisher') {
       const url = document.getElementById('taxonomy-url')?.value.trim();
       if (url) {
-        const base = id || (new URL(url.startsWith('http') ? url : 'https://' + url).hostname.replace(/[^a-zA-Z0-9-]/g, '-'));
-        try { icon = await Api.fetchPublisherIcon(url, base); }
-        catch (e) { alert('アイコンを取得できませんでした: ' + e.message); return; }
+        try {
+          const base = id || new URL(url.startsWith('http') ? url : 'https://' + url).hostname.replace(/[^a-zA-Z0-9-]/g, '-');
+          icon = await Api.fetchPublisherIcon(url, base);
+        } catch (e) { alert('アイコンを取得できませんでした: ' + e.message); return; }
       }
     }
     if (id) {
