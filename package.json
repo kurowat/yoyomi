@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test tests/data.test.js tests/db.test.js tests/server.test.js",
+    "test:io": "make -C native all && node --test tests/io.test.js",
     "test:leak": "node --expose-gc --test tests/leak.test.js"
   },
   "dependencies": {

@@ -119,6 +119,15 @@ const NativeData = {
       App.refresh();
       toast(`インポートしました（${r.series_count}作品）`);
     } catch (e) { if (e.message !== 'cancelled') toast('インポート失敗: ' + e.message); }
+  },
+  async mergeDb() {
+    if (!_hasNative()) { toast('マージはネイティブアプリ専用です'); return; }
+    try {
+      const r = await _bridge('db.merge', {});
+      await Store.refresh();
+      App.refresh();
+      toast(`マージしました（追加 ${r.series_added} / 更新 ${r.series_updated} 作品）`);
+    } catch (e) { if (e.message !== 'cancelled') toast('マージ失敗: ' + e.message); }
   }
 };
 

@@ -44,8 +44,11 @@ npm start
   hash-colored monogram; series without covers get a generated cover tile.
   Taxonomy management (genres + publishers) lives in one tabbed modal.
 - **Import / Export** (native app, データ section in the rail, or headless):
-  `reading-manager --export <path>` / `--import <path>` — validated import with
-  automatic pre-import backup.
+  `reading-manager --export <path>` / `--import <path>` (replace) / `--merge <path>`
+  (merge) — validated import with automatic pre-import backup. Merge matches series
+  by id, then NFKC/casefold-normalized title + type; existing metadata wins (empty
+  fields filled), `episodes_read` is maxed, reading log is unioned; genres and
+  publishers are remapped by name (case-insensitive).
 - **Shortcuts**: `n` add series, `s` search, arrow keys over filter chips
   (dashboard); arrows move days in the calendar.
 
@@ -65,12 +68,20 @@ database is imported automatically.
 
 ```bash
 npm test               # node:test suites (logic, DB layer, API contract)
+npm run test:io        # native CLI E2E: export / import / merge on fixture DBs
 npm run test:leak      # heap-growth check (10k update cycles)
 make -C native test    # C DB-layer tests
 make -C native leak-test   # ASan/LSan build of the same harness
 node scripts/bench.js  # micro-benchmarks (see BENCHMARKS.md)
 ./scripts/leak-soak.sh 120 # GUI RSS soak (seconds)
 ```
+
+Import/export/merge fixtures: `node scripts/make-test-dbs.js` writes
+`tests/fixtures/` (gitignored) — `live.db` (baseline), `merge-source.db`
+(conflicts: same id, normalized-title matches, genre/publisher collisions,
+new series), `empty.db`, `missing-table.db`, `corrupt.db`. For a manual GUI
+check, copy `live.db` to `~/.local/share/reading-manager/yoyomi.db` and pick
+`merge-source.db` in データ → マージ: expect 1 added, 4 updated, 0 unchanged.
 
 Maintenance scripts: `scripts/fetch-covers.js` (fill missing covers from
 publisher pages), `scripts/fetch-publisher-icons.py` (refresh bundled logos),

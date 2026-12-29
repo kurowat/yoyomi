@@ -17,18 +17,25 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
 }
 
 int main(int argc, char **argv) {
-  /* Headless modes: --export <path> | --import <path> */
-  if (argc >= 3 && (!strcmp(argv[1], "--export") || !strcmp(argv[1], "--import"))) {
+  /* Headless modes: --export <path> | --import <path> | --merge <path> */
+  if (argc >= 3 && (!strcmp(argv[1], "--export") || !strcmp(argv[1], "--import") ||
+                    !strcmp(argv[1], "--merge"))) {
     assets_init_resources();
     Db *db = db_open_app_home();
     char *err = NULL;
     gboolean ok;
     if (!strcmp(argv[1], "--export")) {
       ok = dataio_export_to(db, argv[2], &err);
-    } else {
+    } else if (!strcmp(argv[1], "--import")) {
       long long n = 0;
       ok = dataio_import_from(db, argv[2], &err, &n);
       if (ok) g_print("imported %lld series\n", n);
+    } else {
+      MergeStats st;
+      ok = dataio_merge_from(db, argv[2], &st, &err);
+      if (ok) g_print("merged: %lld added, %lld updated, %lld unchanged (%lld genres, %lld publishers, %lld reading dates added)\n",
+                      st.series_added, st.series_updated, st.series_unchanged,
+                      st.genres_added, st.publishers_added, st.reading_dates_added);
     }
     db_close(db);
     if (!ok) { g_printerr("%s failed: %s\n", argv[1], err ? err : "?"); return 1; }

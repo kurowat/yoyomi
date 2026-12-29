@@ -11,4 +11,7 @@ data.json
 skills-lock.json
 native/build/
 native/reading-manager
+tests/fixtures/*.db
+tests/fixtures/*.db-wal
+tests/fixtures/*.db-shm
 assets/

@@ -150,6 +150,21 @@ static JsonNode *dispatch(const char *method, JsonObject *params, int *ok_out) {
       out = json_node_new(JSON_NODE_OBJECT); json_node_take_object(out, o);
     }
     g_free(path);
+  } else if (!strcmp(method, "db.merge")) {
+    char *path = run_file_dialog(toplevel(), FALSE);
+    if (!path) { *ok_out = 0; return ju_error_node("cancelled"); }
+    MergeStats st;
+    if (dataio_merge_from(g_db, path, &st, &err)) {
+      JsonObject *o = json_object_new();
+      json_object_set_int_member(o, "series_added", st.series_added);
+      json_object_set_int_member(o, "series_updated", st.series_updated);
+      json_object_set_int_member(o, "series_unchanged", st.series_unchanged);
+      json_object_set_int_member(o, "genres_added", st.genres_added);
+      json_object_set_int_member(o, "publishers_added", st.publishers_added);
+      json_object_set_int_member(o, "reading_dates_added", st.reading_dates_added);
+      out = json_node_new(JSON_NODE_OBJECT); json_node_take_object(out, o);
+    }
+    g_free(path);
   } else {
     *ok_out = 0;
     return ju_error_node("unknown method");
