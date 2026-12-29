@@ -71,8 +71,10 @@ const App = {
   setupShortcuts() {
     document.addEventListener('keydown', e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.isComposing) return;
+      if (document.querySelector('.modal-overlay.open')) return;
       const t = e.target;
-      if (t && (t.publisherName === 'INPUT' || t.publisherName === 'TEXTAREA' || t.publisherName === 'SELECT' || t.isContentEditable)) return;
+      if (t && (t.nodeName === 'INPUT' || t.nodeName === 'TEXTAREA' || t.nodeName === 'SELECT' || t.isContentEditable)) return;
       if (this.currentPage !== 'dashboard') return;
 
       // Arrow keys: move focus between chips in the same filter group
