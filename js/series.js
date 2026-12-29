@@ -322,7 +322,10 @@ const Series = {
 
   handleOpenUrl(id) {
     const series = Data.getSeriesById(id);
-    if (series && series.url) {
+    if (!series || !series.url) return;
+    if (_hasNative()) {
+      _bridge('url.open', { url: series.url }).catch(e => toast('リンクを開けませんでした: ' + e.message));
+    } else {
       window.open(series.url, '_blank', 'noopener');
     }
   },
@@ -375,7 +378,7 @@ const Series = {
     actions += '<span class="spacer"></span>';
     if (hasUrl) {
       actions += `<button class="btn-url" onclick="Series.handleCopyUrl('${series.id}')" data-copy="${series.id}" title="URLをコピー">${Icon.get('copy')}</button>
-        <button class="btn-url" onclick="Series.handleOpenUrl('${series.id}')" title="新しいタブで開く">${Icon.get('external')}</button>`;
+        <button class="btn-url" onclick="Series.handleOpenUrl('${series.id}')" title="ブラウザで開く" aria-label="ブラウザで開く">${Icon.get('external')}</button>`;
     }
     actions += `<button class="btn btn-sm btn-ghost" onclick="Series.openEditModal('${series.id}')" title="編集">${Icon.get('pencil')}</button>
       <button class="btn btn-sm btn-danger" onclick="Series.handleDelete('${series.id}', this)" title="削除">${Icon.get('trash')}</button>`;

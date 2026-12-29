@@ -97,6 +97,25 @@ static JsonNode *fetch_icon(JsonObject *params, char **err) {
   return n;
 }
 
+/* Open an http(s) URL in the system default browser. */
+static JsonNode *open_external_url(JsonObject *params, char **err) {
+  const char *url = ju_get_string(params, "url", "");
+  const char *host = NULL;
+  if (g_ascii_strncasecmp(url, "https://", 8) == 0) host = url + 8;
+  else if (g_ascii_strncasecmp(url, "http://", 7) == 0) host = url + 7;
+  if (!host || !*host) {
+    *err = g_strdup("invalid url");
+    return NULL;
+  }
+  GError *gerr = NULL;
+  if (!g_app_info_launch_default_for_uri(url, NULL, &gerr)) {
+    *err = g_strdup(gerr ? gerr->message : "cannot open browser");
+    g_clear_error(&gerr);
+    return NULL;
+  }
+  return ju_ok_node();
+}
+
 /* Dispatch one envelope; returns reply JsonNode (payload or error object). */
 static JsonNode *dispatch(const char *method, JsonObject *params, int *ok_out) {
   char *err = NULL;
@@ -131,6 +150,9 @@ static JsonNode *dispatch(const char *method, JsonObject *params, int *ok_out) {
     else if (!strcmp(op, "update")) out = lookup_update_json(g_db, kind, ju_get_string(params, "id", ""), ju_get_string(params, "name", ""), icon, &err);
     else if (!strcmp(op, "delete")) out = lookup_delete_json(g_db, kind, ju_get_string(params, "id", ""), &err);
     else { *ok_out = 0; return ju_error_node("unknown lookup method"); }
+  } else if (!strcmp(method, "url.open")) {
+    out = open_external_url(params, &err);
+    if (!out) { *ok_out = 0; JsonNode *e = ju_error_node(err ? err : "cannot open url"); g_free(err); return e; }
   } else if (!strcmp(method, "db.export")) {
     char *path = run_file_dialog(toplevel(), TRUE);
     if (!path) { *ok_out = 0; return ju_error_node("cancelled"); }

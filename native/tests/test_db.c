@@ -147,6 +147,18 @@ int main(void) {
     json_node_free(got);
   }
 
+  /* url.open rejects non-http(s) schemes without launching anything */
+  {
+    int ok = 1;
+    char *r = bridge_handle_message("{\"id\":4,\"method\":\"url.open\",\"params\":{\"url\":\"file:///etc/passwd\"}}", &ok);
+    assert(!ok && r && strstr(r, "invalid url"));
+    g_free(r);
+    ok = 1;
+    r = bridge_handle_message("{\"id\":5,\"method\":\"url.open\",\"params\":{\"url\":\"javascript:alert(1)\"}}", &ok);
+    assert(!ok && r && strstr(r, "invalid url"));
+    g_free(r);
+  }
+
   /* bridge loop: per-call leak amplification (ping + list + mutations) */
   for (int i = 0; i < 2000; i++) {
     int ok = 0;

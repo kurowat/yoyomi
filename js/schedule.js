@@ -89,7 +89,7 @@ const Schedule = {
       : '-';
 
     const urlHtml = s.url
-      ? `<button class="btn-url" onclick="Series.handleCopyUrl('${s.id}')" data-copy="${s.id}" title="URLをコピー" aria-label="URLをコピー">${Icon.get('copy')}</button><button class="btn-url" onclick="Series.handleOpenUrl('${s.id}')" title="新しいタブで開く" aria-label="新しいタブで開く">${Icon.get('external')}</button>`
+      ? `<button class="btn-url" onclick="Series.handleCopyUrl('${s.id}')" data-copy="${s.id}" title="URLをコピー" aria-label="URLをコピー">${Icon.get('copy')}</button><button class="btn-url" onclick="Series.handleOpenUrl('${s.id}')" title="ブラウザで開く" aria-label="ブラウザで開く">${Icon.get('external')}</button>`
       : '';
 
     const typeLabel = s.type === 'manga' ? '漫画' : 'ラノベ';
