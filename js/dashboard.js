@@ -4,12 +4,11 @@ const Dashboard = {
   _lastGenreCount: 0,
   _lastPublisherCount: 0,
 
-  // Multi-select state: sets of selected IDs per category
+  // Multi-select state for genres
   _selectedGenres: new Set(),
-  _selectedPublishers: new Set(),
-  // Single-select state (type, status) — source of truth.
+  // Single-select state (type, status, publisher) — source of truth.
   // Status defaults to 進行中: the shelf shows what you're reading.
-  _singleFilters: { type: '', status: 'ongoing' },
+  _singleFilters: { type: '', status: 'ongoing', publisher: '' },
 
   render() {
     // Type chips are static in index.html; genre/tag chips are rebuilt below when their count changes
@@ -46,8 +45,8 @@ const Dashboard = {
     c.innerHTML = '';
     Data.getPublishers().forEach(t => {
       const el = document.createElement('span');
-      // Re-apply selection: repopulation must not desync chips from _selectedPublishers
-      el.className = 'tag-chip publisher-filter-btn' + (this._selectedPublishers.has(t.id) ? ' selected' : '');
+      // Re-apply selection: repopulation must not desync chips from _singleFilters.publisher
+      el.className = 'tag-chip publisher-filter-btn' + (this._singleFilters.publisher === t.id ? ' selected' : '');
       el.dataset.value = t.id;
       el.title = t.name;
       el.innerHTML = publisherIconHtml(t.name, t.icon);
@@ -66,9 +65,7 @@ const Dashboard = {
 
         if (filter === 'genre') {
           this.toggleMultiFilter('genre', chip.dataset.value, chip);
-        } else if (filter === 'publisher') {
-          this.toggleMultiFilter('publisher', chip.dataset.value, chip);
-        } else if (filter === 'type') {
+        } else if (filter === 'type' || filter === 'publisher') {
           // Single-select toggle: click again to clear (nothing selected = all)
           const next = this._singleFilters[filter] === chip.dataset.value ? '' : chip.dataset.value;
           container.querySelectorAll('.tag-chip').forEach(c => c.classList.toggle('selected', c.dataset.value === next));
@@ -91,15 +88,15 @@ const Dashboard = {
   },
 
   toggleMultiFilter(category, value, chip) {
-    const set = category === 'genre' ? this._selectedGenres : this._selectedPublishers;
+    const set = this._selectedGenres;
     if (set.has(value)) { set.delete(value); chip.classList.remove('selected'); }
     else { set.add(value); chip.classList.add('selected'); }
     this.renderWorkList();
   },
 
-  // Shared by card badges: add a genre/tag to the multi-select and sync its chip
+  // Shared by card badges: add a genre to the multi-select and sync its chip
   addMultiFilter(category, id) {
-    const set = category === 'genre' ? this._selectedGenres : this._selectedPublishers;
+    const set = this._selectedGenres;
     if (!set.has(id)) {
       set.add(id);
       const chip = document.querySelector(`.filter-chips[data-filter="${category}"] .tag-chip[data-value="${id}"]`);
@@ -203,16 +200,13 @@ const Dashboard = {
       pills.push({ label: `ジャンル: ${name}`, clear: () => this.removeGenreFilter(id) });
     });
 
-    // From multi-select tag filters
-    this._selectedPublishers.forEach(id => {
-      const name = Data.publisherName(id);
-      pills.push({ label: `出版社: ${name}`, clear: () => this.removePublisherFilter(id) });
-    });
-
-    // From single-select chips (type/status)
+    // From single-select chips (type/publisher/status)
     if (this._singleFilters.type) {
       const labels = { manga: '漫画', light_novel: 'ラノベ' };
       pills.push({ label: `タイプ: ${labels[this._singleFilters.type]}`, clear: () => this.clearSingleFilter('type') });
+    }
+    if (this._singleFilters.publisher) {
+      pills.push({ label: `出版社: ${Data.publisherName(this._singleFilters.publisher)}`, clear: () => this.clearSingleFilter('publisher') });
     }
     if (this._singleFilters.status) {
       const labels = { ongoing: '進行中', paused: '中断', completed: '終了' };
@@ -278,19 +272,11 @@ const Dashboard = {
     this.renderWorkList();
   },
 
-  removePublisherFilter(id) {
-    this._selectedPublishers.delete(id);
-    const chip = document.querySelector(`.filter-chips[data-filter="publisher"] .tag-chip[data-value="${id}"]`);
-    if (chip) chip.classList.remove('selected');
-    this.renderWorkList();
-  },
-
   // ── Clear all ───────────────────────────────────────
   clearAllFilters() {
-    // Restore the fresh-load shelf: no type/genre/tag filters, status back to 進行中
-    this._singleFilters = { type: '', status: 'ongoing' };
+    // Restore the fresh-load shelf: no type/genre/publisher filters, status back to 進行中
+    this._singleFilters = { type: '', status: 'ongoing', publisher: '' };
     this._selectedGenres.clear();
-    this._selectedPublishers.clear();
     document.querySelectorAll('.filter-chips .tag-chip').forEach(c => c.classList.remove('selected'));
     this.clearSearch();
   },
@@ -359,7 +345,7 @@ const Dashboard = {
       type: this._singleFilters.type,
       status: this._singleFilters.status,
       genres: this._selectedGenres,
-      publishers: this._selectedPublishers,
+      publisher: this._singleFilters.publisher,
       sortBy: this.sortBy,
       sortOrder: this.sortOrder
     });
@@ -396,8 +382,11 @@ const Dashboard = {
     }
   },
 
-  filterByPublisher(tagId) {
-    this.addMultiFilter('publisher', tagId);
+  filterByPublisher(id) {
+    this._singleFilters.publisher = id;
+    document.querySelectorAll('.filter-chips[data-filter="publisher"] .tag-chip')
+      .forEach(c => c.classList.toggle('selected', c.dataset.value === id));
+    this.renderWorkList();
   },
 
   handleSearch() {

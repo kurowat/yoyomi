@@ -71,22 +71,46 @@ int main(void) {
   g_free(err); err = NULL;
   json_node_free(g);
 
-  /* series create with junctions + reading log */
+  /* series create with junctions + reading log; second publisher ignored */
+  JsonNode *p1n = lookup_create_json(db, "publishers", "出版社1", NULL, &err);
+  JsonNode *p2n = lookup_create_json(db, "publishers", "出版社2", NULL, &err);
+  assert(p1n && p2n && !err);
+  char *p1id = g_strdup(ju_get_string(json_object_get_object_member(json_node_get_object(p1n), "publisher"), "id", ""));
+  char *p2id = g_strdup(ju_get_string(json_object_get_object_member(json_node_get_object(p2n), "publisher"), "id", ""));
+  json_node_free(p1n); json_node_free(p2n);
+  assert(*p1id && *p2id);
+
   JsonObject *params = obj_from("{\"title\":\"C Test\",\"type\":\"manga\",\"status\":\"ongoing\","
                                 "\"schedule_type\":\"weekly\",\"schedule_day_of_week\":2,"
                                 "\"reading_dates\":[\"2026-12-22\"]}");
-  /* inject genre id */
+  /* inject genre id + two publisher ids */
   JsonArray *ga = json_array_new();
   json_array_add_string_element(ga, gid);
   json_object_set_array_member(params, "genre_ids", ga);
+  JsonArray *pa = json_array_new();
+  json_array_add_string_element(pa, p1id);
+  json_array_add_string_element(pa, p2id);
+  json_object_set_array_member(params, "publishers", pa);
   char *params_json = NULL;
   JsonNode *created = series_create_json(db, params, &err);
   assert(created && !err);
   assert(!strcmp(series_title(created), "C Test"));
-  char *id = g_strdup(ju_get_string(json_object_get_object_member(json_node_get_object(created), "series"), "id", ""));
-  assert(*id);
+  JsonObject *created_series = json_object_get_object_member(json_node_get_object(created), "series");
+  char *id = g_strdup(ju_get_string(created_series, "id", ""));
+  JsonArray *created_pubs = json_object_get_array_member(created_series, "publishers");
+  assert(*id && json_array_get_length(created_pubs) == 1);
+  assert(!strcmp(json_array_get_string_element(created_pubs, 0), p1id));
   json_node_free(created);
   json_object_unref(params);
+  {
+    char *dup_sql = g_strdup_printf(
+      "INSERT INTO series_publishers (series_id, publisher_id, position) VALUES ('%s','%s',1)", id, p2id);
+    char *duperr = NULL;
+    assert(sqlite3_exec(db_handle(db), dup_sql, NULL, NULL, &duperr) != SQLITE_OK);
+    sqlite3_free(duperr);
+    g_free(dup_sql);
+  }
+  g_free(p1id); g_free(p2id);
 
   /* list count */
   JsonNode *list = series_list_json(db);
@@ -262,7 +286,7 @@ int main(void) {
     assert(scalar(live, "SELECT COUNT(*) FROM series_genres WHERE series_id='s-live-1'") == 1);
     v = scalar_text(live, "SELECT genre_id FROM series_genres WHERE series_id='s-live-1'");
     assert(!strcmp(v, "g-live-1")); g_free(v);
-    assert(scalar(live, "SELECT COUNT(*) FROM series_publishers WHERE series_id='s-live-1'") == 2);
+    assert(scalar(live, "SELECT COUNT(*) FROM series_publishers WHERE series_id='s-live-1'") == 1);
     v = scalar_text(live, "SELECT publisher_id FROM series_publishers WHERE series_id='s-live-1' "
                           "ORDER BY position LIMIT 1");
     assert(!strcmp(v, "p-live-1")); g_free(v);

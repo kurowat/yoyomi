@@ -47,6 +47,7 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_series_type ON series(type);
   CREATE INDEX IF NOT EXISTS idx_series_genres_genre ON series_genres(genre_id);
   CREATE INDEX IF NOT EXISTS idx_series_publishers_pub ON series_publishers(publisher_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_series_publishers_one ON series_publishers(series_id);
   CREATE INDEX IF NOT EXISTS idx_reading_log_date ON reading_log(reading_date);
 `;
 
@@ -163,7 +164,7 @@ function makeMergeSource(file) {
     cover: 'new.jpg', episodes_read: 2, last_release_date: '2026-04-01',
     schedule_type: 'monthly_weekday', schedule_day_of_week: 3, schedule_week_of_month: 2,
     created_at: '2026-04-01T00:00:00.000Z', updated_at: '2026-04-02T00:00:00.000Z',
-    genres: ['g-new', 'g-old'], publishers: ['p-imp-same', 'p-imp-new'],
+    genres: ['g-new', 'g-old'], publishers: ['p-imp-same'],
     reading_dates: ['2026-04-01', '2026-04-02']
   });
   db.close();

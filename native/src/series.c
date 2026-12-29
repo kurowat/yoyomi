@@ -163,12 +163,11 @@ static int replace_links(sqlite3 *sq, const char *id, JsonObject *p, char **err)
 
   char **tags = ju_dedupe(ju_get_string_array(p, "publishers"));
   sqlite3_prepare_v2(sq, "INSERT INTO series_publishers VALUES (?,?,?)", -1, &st, NULL);
-  for (int i = 0; tags[i]; i++) {
+  if (tags[0]) {
     sqlite3_bind_text(st, 1, id, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(st, 2, tags[i], -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(st, 3, i);
+    sqlite3_bind_text(st, 2, tags[0], -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(st, 3, 0);
     if (sqlite3_step(st) != SQLITE_DONE) { *err = g_strdup(sqlite3_errmsg(sq)); sqlite3_finalize(st); g_strfreev(tags); return 0; }
-    sqlite3_reset(st);
   }
   sqlite3_finalize(st); g_strfreev(tags);
 

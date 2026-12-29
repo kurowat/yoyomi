@@ -335,9 +335,9 @@ const Data = {
     return filters;
   },
 
-  // Filter + sort a series list, purely. state: { queryText, type, status, genres:Set,
-  // publishers:Set, sortBy, sortOrder }. Query tokens, chip singles and multi-select AND all
-  // apply here so the trickiest logic in the app is testable without a DOM.
+  // Filter + sort a series list, purely. state: { queryText, type, status, publisher,
+  // genres:Set, sortBy, sortOrder }. Query tokens, chip singles and genre multi-select AND
+  // all apply here so the trickiest logic in the app is testable without a DOM.
   matchSeries(series, state) {
     let filtered = series;
     const queryText = (state.queryText || '').toLowerCase().trim();
@@ -361,15 +361,12 @@ const Data = {
     // chip-based single selects
     if (state.type) filtered = filtered.filter(w => w.type === state.type);
     if (state.status) filtered = filtered.filter(w => w.status === state.status);
+    if (state.publisher) filtered = filtered.filter(w => (w.publishers || []).includes(state.publisher));
 
-    // multi-select genre/tag — AND semantics across all selected
+    // multi-select genres — AND semantics across all selected
     const genreSet = state.genres || new Set();
     if (genreSet.size > 0) {
       filtered = filtered.filter(w => [...genreSet].every(id => (w.genre_ids || []).includes(id)));
-    }
-    const tagSet = state.publishers || new Set();
-    if (tagSet.size > 0) {
-      filtered = filtered.filter(w => [...tagSet].every(id => (w.publishers || []).includes(id)));
     }
 
     const { sortBy = 'title', sortOrder = 1 } = state;

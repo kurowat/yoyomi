@@ -261,6 +261,33 @@ static gboolean validate_db_file(const char *path, char **err_out) {
   return TRUE;
 }
 
+/* Legacy DBs may have several publishers per series. Keep the lowest-position
+   row and enforce one publisher per series on the imported copy. */
+static gboolean normalize_publisher_links(const char *path, char **err_out) {
+  sqlite3 *sq = NULL;
+  if (sqlite3_open_v2(path, &sq, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
+    if (err_out) *err_out = g_strdup(sq ? sqlite3_errmsg(sq) : "cannot open import db");
+    if (sq) sqlite3_close(sq);
+    return FALSE;
+  }
+  sqlite3_busy_timeout(sq, 5000);
+  char *err = NULL;
+  gboolean ok = sqlite3_exec(sq,
+    "BEGIN;"
+    "DELETE FROM series_publishers WHERE (series_id, position) NOT IN "
+      "(SELECT series_id, MIN(position) FROM series_publishers GROUP BY series_id);"
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_series_publishers_one ON series_publishers(series_id);"
+    "COMMIT;", NULL, NULL, &err) == SQLITE_OK;
+  if (!ok) {
+    if (err_out) *err_out = g_strdup_printf("normalize publishers: %s", err ? err : "?");
+    sqlite3_exec(sq, "ROLLBACK", NULL, NULL, NULL);
+  }
+  if (err) sqlite3_free(err);
+  sqlite3_exec(sq, "PRAGMA wal_checkpoint(TRUNCATE)", NULL, NULL, NULL);
+  sqlite3_close(sq);
+  return ok;
+}
+
 /* Back up the live DB, swap in src_path, reopen. src_path is unlinked. */
 static gboolean swap_in_file(Db *db, const char *src_path, char **err_out) {
   const char *live = db_file_path(db);
@@ -290,6 +317,9 @@ gboolean dataio_import_from(Db *db, const char *path, char **err_out, long long 
   char *tmp = g_strdup_printf("%s.import-tmp-%d", live, (int)getpid());
   if (!copy_db_file(path, tmp, err_out)) { g_free(tmp); return FALSE; }
   if (!validate_db_file(tmp, err_out)) {
+    unlink(tmp); g_free(tmp); return FALSE;
+  }
+  if (!normalize_publisher_links(tmp, err_out)) {
     unlink(tmp); g_free(tmp); return FALSE;
   }
   AssetMap *assets = take_embedded_assets(tmp);
@@ -535,20 +565,26 @@ static gboolean merge_links(sqlite3 *sq, gboolean publishers, const char *live_i
   }
   if (rc != SQLITE_DONE) { set_err(err_out, "merge links scan live", sq); goto done; }
   sqlite3_bind_text(imp_st, 1, imp_id, -1, SQLITE_TRANSIENT);
-  while ((rc = sqlite3_step(imp_st)) == SQLITE_ROW) {
-    const char *iid = (const char *)sqlite3_column_text(imp_st, 0);
-    if (!iid) continue;
-    const char *mapped = g_hash_table_lookup(map, iid);
-    if (!mapped || g_hash_table_contains(seen, mapped)) continue;
-    sqlite3_bind_text(ins_st, 1, live_id, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(ins_st, 2, mapped, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(ins_st, 3, ++max_pos);
-    int irc = sqlite3_step(ins_st);
-    sqlite3_reset(ins_st);
-    sqlite3_clear_bindings(ins_st);
-    if (irc != SQLITE_DONE) { set_err(err_out, "merge links insert", sq); goto done; }
-    g_hash_table_add(seen, g_strdup(mapped));
-    *changed_out = TRUE;
+  rc = SQLITE_DONE;
+  /* Publishers are single-valued: a live publisher wins; otherwise take only
+     the first remapped imported publisher. Genres keep appending all. */
+  if (!(publishers && g_hash_table_size(seen) > 0)) {
+    while ((rc = sqlite3_step(imp_st)) == SQLITE_ROW) {
+      const char *iid = (const char *)sqlite3_column_text(imp_st, 0);
+      if (!iid) continue;
+      const char *mapped = g_hash_table_lookup(map, iid);
+      if (!mapped || g_hash_table_contains(seen, mapped)) continue;
+      sqlite3_bind_text(ins_st, 1, live_id, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(ins_st, 2, mapped, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(ins_st, 3, ++max_pos);
+      int irc = sqlite3_step(ins_st);
+      sqlite3_reset(ins_st);
+      sqlite3_clear_bindings(ins_st);
+      if (irc != SQLITE_DONE) { set_err(err_out, "merge links insert", sq); goto done; }
+      g_hash_table_add(seen, g_strdup(mapped));
+      *changed_out = TRUE;
+      if (publishers) { rc = SQLITE_DONE; break; }
+    }
   }
   if (rc != SQLITE_DONE) { set_err(err_out, "merge links scan imp", sq); goto done; }
   ok = TRUE;

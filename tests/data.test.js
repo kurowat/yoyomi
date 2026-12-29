@@ -34,7 +34,7 @@ function loadData(seed) {
 }
 
 const GENRES = [{ id: 'g1', name: 'アクション' }, { id: 'g2', name: 'ファンタジー' }];
-const TAGS = [{ id: 't1', name: '長編' }];
+const TAGS = [{ id: 't1', name: '長編' }, { id: 't2', name: '短編' }];
 function series(over) {
   return {
     id: 's1', title: 'Test Quest', type: 'manga', url: '', cover: '', episodes_read: 3,
@@ -68,12 +68,14 @@ test('matchWorks: query syntax genre:/status:/type: incl. Japanese values', () =
   assert.deepEqual(Data.matchSeries(Data.getSeries(), { queryText: 'type:ラノベ' }).map(s => s.id), ['b']);
 });
 
-test('matchWorks: chip genre/tag filters are AND semantics; sort by episodes', () => {
+test('matchWorks: genre chips are AND; publisher chip is a single exact match; sort by episodes', () => {
   const { Data } = setup([
-    series({ id: 'a', episodes_read: 1, genre_ids: ['g1', 'g2'] }),
-    series({ id: 'b', episodes_read: 9, genre_ids: ['g1'] })
+    series({ id: 'a', episodes_read: 1, genre_ids: ['g1', 'g2'], publishers: ['t1'] }),
+    series({ id: 'b', episodes_read: 9, genre_ids: ['g1'], publishers: ['t2'] })
   ]);
   assert.deepEqual(Data.matchSeries(Data.getSeries(), { genres: new Set(['g1', 'g2']) }).map(s => s.id), ['a']);
+  assert.deepEqual(Data.matchSeries(Data.getSeries(), { publisher: 't1' }).map(s => s.id), ['a']);
+  assert.deepEqual(Data.matchSeries(Data.getSeries(), { publisher: 't2' }).map(s => s.id), ['b']);
   assert.deepEqual(
     Data.matchSeries(Data.getSeries(), { sortBy: 'episodes', sortOrder: -1 }).map(s => s.id),
     ['b', 'a']);

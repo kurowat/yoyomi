@@ -49,13 +49,16 @@ test('health + empty lists', async () => {
 
 test('series CRUD round-trip with junctions', async () => {
   const g = (await j('POST', '/api/genres', { name: 'アクション' })).body.genre;
+  const p1 = (await j('POST', '/api/publishers', { name: '出版社1' })).body.publisher;
+  const p2 = (await j('POST', '/api/publishers', { name: '出版社2' })).body.publisher;
   const created = await j('POST', '/api/series', {
-    title: 'API Test', type: 'manga', genre_ids: [g.id], publishers: [],
+    title: 'API Test', type: 'manga', genre_ids: [g.id], publishers: [p1.id, p2.id],
     schedule_type: 'weekly', schedule_day_of_week: 0, reading_dates: ['2026-12-21']
   });
   assert.equal(created.status, 201);
   const s = created.body.series;
   assert.deepEqual(s.genre_ids, [g.id]);
+  assert.deepEqual(s.publishers, [p1.id]); // only one publisher per series
   assert.equal(s.release_interval, 7);
 
   const got = await j('GET', `/api/series/${s.id}`);

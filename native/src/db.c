@@ -124,6 +124,28 @@ Db *db_open_path(const char *path) {
     g_printerr("schema: %s\n", err ? err : "?");
     sqlite3_free(err);
   }
+  /* One publisher per series: keep the lowest-position publisher for legacy
+     rows, then enforce it with a unique index. */
+  {
+    sqlite3_stmt *qst;
+    int has_one = 0;
+    if (sqlite3_prepare_v2(db->handle,
+        "SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_series_publishers_one'",
+        -1, &qst, NULL) == SQLITE_OK) {
+      has_one = sqlite3_step(qst) == SQLITE_ROW;
+      sqlite3_finalize(qst);
+    }
+    if (!has_one) {
+      char *merr = NULL;
+      sqlite3_exec(db->handle,
+        "BEGIN;"
+        "DELETE FROM series_publishers WHERE (series_id, position) NOT IN "
+          "(SELECT series_id, MIN(position) FROM series_publishers GROUP BY series_id);"
+        "CREATE UNIQUE INDEX idx_series_publishers_one ON series_publishers(series_id);"
+        "COMMIT;", NULL, NULL, &merr);
+      if (merr) { g_printerr("publisher uniqueness migration: %s\n", merr); sqlite3_free(merr); }
+    }
+  }
   /* assets dir = <db dir>/assets/publishers; copy bundled logos + backfill icons */
   {
     char *dir = g_path_get_dirname(path);

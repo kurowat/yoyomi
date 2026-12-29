@@ -77,7 +77,8 @@ Header (wordmark · nav · connection) → slim today row → sidebar rail + she
 - **Filter rail rules:** no 全 chips — nothing selected means all; clicking a
   selected chip clears it. Group labels sit above chips. Status chips at the
   rail top are the single status control. Publisher filters are logo-icon
-  buttons (unselected = faded, selected = full opacity + amber ring).
+  buttons (unselected = faded, selected = full opacity + amber ring) and are
+  single-select (one publisher at a time; clicking it again clears).
 - **Default shelf = ongoing.** On load (and after 全取消） the 進行中 chip is
   active; the 状態 pill's ✕ (or clicking it again) reveals all statuses.
 - **Search count** lives outside the input as a mono badge; the search icon
@@ -119,6 +120,10 @@ query-syntax search, reduced-motion support, visible focus, mobile FAB.
 
 ## History
 
+- 2026-12-29 — Publishers are single-select: dashboard publisher filter is
+  one-at-a-time (like type); one publisher per series enforced by a unique
+  index on `series_publishers(series_id)` (dedupe migration in web + native,
+  import normalization, merge keeps live / first imported).
 - 2026-12-29 — Tags renamed to publishers everywhere (DB tables, `/api/publishers`,
   UI label 出版社）; publisher icons by URL fetch (web + native bridge) stored in
   the data dir; icon-only selectors with transparency selected states;

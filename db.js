@@ -76,6 +76,20 @@ function getDb() {
     CREATE INDEX IF NOT EXISTS idx_series_publishers_pub ON series_publishers(publisher_id);
     CREATE INDEX IF NOT EXISTS idx_reading_log_date ON reading_log(reading_date);
   `);
+  // One publisher per series: keep the lowest-position publisher for legacy
+  // rows (which could have several), then enforce it with a unique index.
+  {
+    const hasOneIdx = _db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_series_publishers_one'").get();
+    if (!hasOneIdx) {
+      _db.exec(`BEGIN;
+        DELETE FROM series_publishers
+          WHERE (series_id, position) NOT IN (
+            SELECT series_id, MIN(position) FROM series_publishers GROUP BY series_id
+          );
+        CREATE UNIQUE INDEX idx_series_publishers_one ON series_publishers(series_id);
+        COMMIT;`);
+    }
+  }
   backfillPublisherIcons();
   return _db;
 }
@@ -171,7 +185,7 @@ function replaceLinks(id, genreIds, publisherIds, readingDates) {
   const sg = db.prepare('INSERT INTO series_genres (series_id, genre_id, position) VALUES (?, ?, ?)');
   [...new Set(Array.isArray(genreIds) ? genreIds : [])].forEach((gid, i) => sg.run(id, gid, i));
   const st = db.prepare('INSERT INTO series_publishers (series_id, publisher_id, position) VALUES (?, ?, ?)');
-  [...new Set(Array.isArray(publisherIds) ? publisherIds : [])].forEach((pid, i) => st.run(id, pid, i));
+  [...new Set(Array.isArray(publisherIds) ? publisherIds : [])].slice(0, 1).forEach((pid, i) => st.run(id, pid, i));
   const rl = db.prepare('INSERT OR IGNORE INTO reading_log (series_id, reading_date) VALUES (?, ?)');
   (Array.isArray(readingDates) ? readingDates : []).forEach(d => rl.run(id, d));
 }

@@ -10,11 +10,12 @@ process.env.READING_MANAGER_DB = path.join(tmp, 'test.db');
 const db = require('../db');
 const Database = require('better-sqlite3');
 
-let g1, g2, t1;
+let g1, g2, t1, t2;
 before(() => {
   g1 = db.createGenre('アクション').id;
   g2 = db.createGenre('ファンタジー').id;
   t1 = db.createPublisher('長編').id;
+  t2 = db.createPublisher('短編').id;
 });
 
 test('genre/tag name uniqueness is case-insensitive', () => {
@@ -22,9 +23,9 @@ test('genre/tag name uniqueness is case-insensitive', () => {
   assert.throws(() => db.createPublisher('長編'));
 });
 
-test('create + assemble: junction order preserved, interval synthesized, nulls for unset', () => {
+test('create + assemble: junction order preserved, one publisher kept, interval synthesized', () => {
   const s = db.createSeries({
-    title: 'Order Test', type: 'manga', genre_ids: [g2, g1], publishers: [t1],
+    title: 'Order Test', type: 'manga', genre_ids: [g2, g1], publishers: [t1, t2],
     status: 'ongoing', schedule_type: 'weekly', schedule_day_of_week: 2,
     reading_dates: ['2026-12-22', '2026-12-21']
   });
@@ -34,6 +35,11 @@ test('create + assemble: junction order preserved, interval synthesized, nulls f
   assert.equal(s.release_interval, 7);
   assert.equal(s.last_release_date, null);
   assert.equal(s.schedule_week_of_month, null);
+  const raw = new Database(process.env.READING_MANAGER_DB);
+  assert.throws(() => raw.prepare(
+    'INSERT INTO series_publishers (series_id, publisher_id, position) VALUES (?, ?, ?)'
+  ).run(s.id, t2, 1));
+  raw.close();
   return s.id;
 });
 

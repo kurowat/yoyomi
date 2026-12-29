@@ -165,6 +165,27 @@ test('replace import swaps contents and keeps a pre-import backup', () => {
   bak.close();
 });
 
+test('replace import normalizes legacy multi-publisher DB to one publisher per series', () => {
+  const sc = scenario('legacy-pubs');
+  seed(sc, 'live.db');
+  const legacy = path.join(sc.dir, 'legacy.db');
+  fs.copyFileSync(fixture('merge-source.db'), legacy);
+  const w = new Database(legacy);
+  w.exec('DROP INDEX idx_series_publishers_one');
+  w.prepare("INSERT INTO series_publishers (series_id, publisher_id, position) VALUES ('s-new','p-imp-new',1)").run();
+  w.close();
+
+  const r = runCli(['--import', legacy], sc);
+  assert.equal(r.status, 0, r.stderr);
+  const db = openDb(profileDb(sc));
+  assert.deepEqual(
+    all(db, "SELECT publisher_id FROM series_publishers WHERE series_id='s-new' ORDER BY position").map(x => x.publisher_id),
+    ['p-imp-same']
+  );
+  assert.ok(one(db, "SELECT 1 AS x FROM sqlite_master WHERE type='index' AND name='idx_series_publishers_one'"));
+  db.close();
+});
+
 test('merge applies conflict rules, remaps taxonomy, and is idempotent', () => {
   const sc = scenario('merge');
   seed(sc, 'live.db');
@@ -199,7 +220,7 @@ test('merge applies conflict rules, remaps taxonomy, and is idempotent', () => {
   );
   assert.deepEqual(
     all(db, "SELECT publisher_id FROM series_publishers WHERE series_id='s-alpha' ORDER BY position").map(x => x.publisher_id),
-    ['p-pub-a', 'p-imp-new']
+    ['p-pub-a'] // live publisher wins; imported publisher is ignored
   );
   assert.deepEqual(
     all(db, "SELECT reading_date FROM reading_log WHERE series_id='s-alpha' ORDER BY reading_date").map(x => x.reading_date),
@@ -253,7 +274,7 @@ test('merge applies conflict rules, remaps taxonomy, and is idempotent', () => {
     ['p-same']
   );
 
-  // s-new added, with remapped/colliding genre ids and publisher order preserved
+  // s-new added, with remapped/colliding genre ids and one publisher
   const n = one(db, "SELECT * FROM series WHERE id='s-new'");
   assert.equal(n.title, '新連載');
   assert.equal(n.episodes_read, 2);
@@ -269,7 +290,7 @@ test('merge applies conflict rules, remaps taxonomy, and is idempotent', () => {
   assert.equal(one(db, "SELECT name FROM genres WHERE id='g-old'").name, '旧ジャンル');
   assert.deepEqual(
     all(db, "SELECT publisher_id FROM series_publishers WHERE series_id='s-new' ORDER BY position").map(x => x.publisher_id),
-    ['p-same', 'p-imp-new']
+    ['p-same']
   );
   assert.deepEqual(
     all(db, "SELECT reading_date FROM reading_log WHERE series_id='s-new' ORDER BY reading_date").map(x => x.reading_date),
@@ -327,6 +348,10 @@ test('merge into an empty database adds everything', () => {
   assert.deepEqual(
     all(db, "SELECT genre_id FROM series_genres WHERE series_id='s-new' ORDER BY position").map(x => x.genre_id),
     ['g-new', 'g-old'] // no collision on empty DB; positions follow import order
+  );
+  assert.deepEqual(
+    all(db, "SELECT publisher_id FROM series_publishers WHERE series_id='s-new'").map(x => x.publisher_id),
+    ['p-imp-same']
   );
   db.close();
 });
